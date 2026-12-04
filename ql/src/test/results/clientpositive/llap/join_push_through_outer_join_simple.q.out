@@ -1,0 +1,136 @@
+PREHOOK: query: create table pjs_a (k int, c_k int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@pjs_a
+POSTHOOK: query: create table pjs_a (k int, c_k int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@pjs_a
+PREHOOK: query: create table pjs_b (k int, v int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@pjs_b
+POSTHOOK: query: create table pjs_b (k int, v int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@pjs_b
+PREHOOK: query: create table pjs_c (k int, flag string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@pjs_c
+POSTHOOK: query: create table pjs_c (k int, flag string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@pjs_c
+PREHOOK: query: insert into pjs_a values (1, 1), (2, 2), (3, 1), (4, null)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@pjs_a
+POSTHOOK: query: insert into pjs_a values (1, 1), (2, 2), (3, 1), (4, null)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@pjs_a
+POSTHOOK: Lineage: pjs_a.c_k SCRIPT []
+POSTHOOK: Lineage: pjs_a.k SCRIPT []
+PREHOOK: query: insert into pjs_b values (1, 10), (3, 30)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@pjs_b
+POSTHOOK: query: insert into pjs_b values (1, 10), (3, 30)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@pjs_b
+POSTHOOK: Lineage: pjs_b.k SCRIPT []
+POSTHOOK: Lineage: pjs_b.v SCRIPT []
+PREHOOK: query: insert into pjs_c values (1, 'Y'), (2, 'N')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@pjs_c
+POSTHOOK: query: insert into pjs_c values (1, 'Y'), (2, 'N')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@pjs_c
+POSTHOOK: Lineage: pjs_c.flag SCRIPT []
+POSTHOOK: Lineage: pjs_c.k SCRIPT []
+PREHOOK: query: explain cbo
+select pjs_a.k, pjs_b.v
+from pjs_a left outer join pjs_b on pjs_a.k = pjs_b.k join pjs_c on pjs_a.c_k = pjs_c.k
+where pjs_c.flag = 'Y'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@pjs_a
+PREHOOK: Input: default@pjs_b
+PREHOOK: Input: default@pjs_c
+#### A masked pattern was here ####
+POSTHOOK: query: explain cbo
+select pjs_a.k, pjs_b.v
+from pjs_a left outer join pjs_b on pjs_a.k = pjs_b.k join pjs_c on pjs_a.c_k = pjs_c.k
+where pjs_c.flag = 'Y'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@pjs_a
+POSTHOOK: Input: default@pjs_b
+POSTHOOK: Input: default@pjs_c
+#### A masked pattern was here ####
+CBO PLAN:
+HiveProject(pjs_a.k=[$0], pjs_b.v=[$3])
+  HiveJoin(condition=[=($1, $4)], joinType=[inner], algorithm=[none], cost=[not available])
+    HiveJoin(condition=[=($0, $2)], joinType=[left], algorithm=[none], cost=[not available])
+      HiveProject(k=[$0], c_k=[$1])
+        HiveFilter(condition=[IS NOT NULL($1)])
+          HiveTableScan(table=[[default, pjs_a]], table:alias=[pjs_a])
+      HiveProject(k=[$0], v=[$1])
+        HiveFilter(condition=[IS NOT NULL($0)])
+          HiveTableScan(table=[[default, pjs_b]], table:alias=[pjs_b])
+    HiveProject(k=[$0])
+      HiveFilter(condition=[AND(=($1, 'Y'), IS NOT NULL($0))])
+        HiveTableScan(table=[[default, pjs_c]], table:alias=[pjs_c])
+
+PREHOOK: query: explain cbo
+select pjs_a.k, pjs_b.v
+from pjs_a left outer join pjs_b on pjs_a.k = pjs_b.k join pjs_c on pjs_a.c_k = pjs_c.k
+where pjs_c.flag = 'Y'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@pjs_a
+PREHOOK: Input: default@pjs_b
+PREHOOK: Input: default@pjs_c
+#### A masked pattern was here ####
+POSTHOOK: query: explain cbo
+select pjs_a.k, pjs_b.v
+from pjs_a left outer join pjs_b on pjs_a.k = pjs_b.k join pjs_c on pjs_a.c_k = pjs_c.k
+where pjs_c.flag = 'Y'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@pjs_a
+POSTHOOK: Input: default@pjs_b
+POSTHOOK: Input: default@pjs_c
+#### A masked pattern was here ####
+CBO PLAN:
+HiveProject(pjs_a.k=[$1], pjs_b.v=[$4])
+  HiveJoin(condition=[=($1, $3)], joinType=[left], algorithm=[none], cost=[not available])
+    HiveJoin(condition=[=($2, $0)], joinType=[inner], algorithm=[none], cost=[not available])
+      HiveProject(k=[$0])
+        HiveFilter(condition=[AND(=($1, 'Y'), IS NOT NULL($0))])
+          HiveTableScan(table=[[default, pjs_c]], table:alias=[pjs_c])
+      HiveProject(k=[$0], c_k=[$1])
+        HiveFilter(condition=[IS NOT NULL($1)])
+          HiveTableScan(table=[[default, pjs_a]], table:alias=[pjs_a])
+    HiveProject(k=[$0], v=[$1])
+      HiveFilter(condition=[IS NOT NULL($0)])
+        HiveTableScan(table=[[default, pjs_b]], table:alias=[pjs_b])
+
+PREHOOK: query: select pjs_a.k, pjs_b.v
+from pjs_a left outer join pjs_b on pjs_a.k = pjs_b.k join pjs_c on pjs_a.c_k = pjs_c.k
+where pjs_c.flag = 'Y'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@pjs_a
+PREHOOK: Input: default@pjs_b
+PREHOOK: Input: default@pjs_c
+#### A masked pattern was here ####
+POSTHOOK: query: select pjs_a.k, pjs_b.v
+from pjs_a left outer join pjs_b on pjs_a.k = pjs_b.k join pjs_c on pjs_a.c_k = pjs_c.k
+where pjs_c.flag = 'Y'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@pjs_a
+POSTHOOK: Input: default@pjs_b
+POSTHOOK: Input: default@pjs_c
+#### A masked pattern was here ####
+1	10
+3	30

@@ -1814,6 +1814,11 @@ public class HiveConf extends Configuration {
             "projected the majority of columns from these table. This optimization trims fields at root of tree and " +
             "then joins back affected tables at top of tree to get rest of columns. " +
             "Set this to 0.0 to disable this optimization or increase it for more aggressive optimization."),
+    HIVE_OPTIMIZE_DP_JOIN_THRESHOLD("hive.optimize.dp.join.threshold", 0,
+        "Disables dynamic programming (DP) join reordering and falls back to greedy reordering when the number of\n"
+        + "joins exceeds this threshold. DP join reordering (DPhyp) also reorders outer joins, for instance an inner\n"
+        + "join over a LEFT outer join below it; greedy reordering keeps them in place. The joins are counted per\n"
+        + "group of joins that are reordered together. 0 always uses greedy reordering."),
     AGGR_JOIN_TRANSPOSE("hive.transpose.aggr.join", false, "push aggregates through join"),
     AGGR_JOIN_TRANSPOSE_UNIQUE("hive.transpose.aggr.join.unique", true, "push aggregates through join(s) in "
         + "case data is regrouped on a previously unique column"),

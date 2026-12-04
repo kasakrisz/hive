@@ -92,6 +92,7 @@ import org.apache.calcite.rel.metadata.JaninoRelMetadataProvider;
 import org.apache.calcite.rel.metadata.RelMetadataProvider;
 import org.apache.calcite.rel.metadata.RelMetadataQuery;
 import org.apache.calcite.rel.rules.FilterMergeRule;
+import org.apache.calcite.rel.rules.HyperGraph;
 import org.apache.calcite.rel.rules.JoinToMultiJoinRule;
 import org.apache.calcite.rel.rules.LoptOptimizeJoinRule;
 import org.apache.calcite.rel.rules.ProjectMergeRule;
@@ -217,6 +218,7 @@ import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveAggregateReduceFunc
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveAggregateReduceRule;
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveAggregateSplitRule;
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveCardinalityPreservingJoinRule;
+import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveDphypJoinReorderRule;
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveExceptRewriteRule;
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveExpandDistinctAggregatesRule;
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveFieldTrimmerRule;
@@ -2248,12 +2250,20 @@ public class CalcitePlanner extends SemanticAnalyzer {
       generatePartialProgram(program, true, HepMatchOrder.BOTTOM_UP,
           rules.toArray(new RelOptRule[0]));
       // Join reordering
-      generatePartialProgram(program, false, HepMatchOrder.BOTTOM_UP,
+      final HepProgramBuilder greedyProgram = new HepProgramBuilder();
+      generatePartialProgram(greedyProgram, false, HepMatchOrder.BOTTOM_UP,
           new JoinToMultiJoinRule(HiveJoin.class), new LoptOptimizeJoinRule(HiveRelFactories.HIVE_BUILDER));
 
       RelNode calciteOptimizedPlan;
       try {
-        calciteOptimizedPlan = executeProgram(basePlan, program.build(), mdProvider, executorProvider);
+        final RelNode preparedPlan = executeProgram(basePlan, program.build(), mdProvider, executorProvider);
+        final int dpJoinThreshold = conf.getIntVar(ConfVars.HIVE_OPTIMIZE_DP_JOIN_THRESHOLD);
+        final RelNode dpPlan = dpJoinThreshold > 0
+            ? applyDpJoinReordering(preparedPlan, dpJoinThreshold, mdProvider, executorProvider)
+            : null;
+        calciteOptimizedPlan = dpPlan != null
+            ? dpPlan
+            : executeProgram(preparedPlan, greedyProgram.build(), mdProvider, executorProvider);
       } catch (Exception e) {
         if (noColsMissingStats.get() > 0) {
           LOG.warn("Missing column stats (see previous messages), skipping join reordering in CBO");
@@ -2266,6 +2276,42 @@ public class CalcitePlanner extends SemanticAnalyzer {
       }
 
       return calciteOptimizedPlan;
+    }
+
+    /**
+     * Reorders joins with dynamic programming (DPhyp), which also reorders outer joins.
+     *
+     * @return the reordered plan, or null when a group of joins has more joins than the threshold, DPhyp found no
+     *         plan or failed; the caller then reorders the whole plan greedily
+     */
+    private RelNode applyDpJoinReordering(RelNode basePlan, int dpJoinThreshold, RelMetadataProvider mdProvider,
+        RexExecutor executorProvider) {
+      final HepProgramBuilder program = new HepProgramBuilder();
+      generatePartialProgram(program, false, HepMatchOrder.BOTTOM_UP,
+          HiveDphypJoinReorderRule.JOIN_TO_HYPER_GRAPH, new HiveDphypJoinReorderRule(dpJoinThreshold));
+      try {
+        final RelNode plan = executeProgram(basePlan, program.build(), mdProvider, executorProvider);
+        return containsHyperGraph(plan) ? null : plan;
+      } catch (RuntimeException e) {
+        if (noColsMissingStats.get() > 0) {
+          // handled by the caller as for greedy join reordering
+          throw e;
+        }
+        LOG.warn("DP join reordering failed, falling back to greedy join reordering", e);
+        return null;
+      }
+    }
+
+    private static boolean containsHyperGraph(RelNode rel) {
+      if (rel instanceof HyperGraph) {
+        return true;
+      }
+      for (RelNode input : rel.getInputs()) {
+        if (containsHyperGraph(input)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     /**
